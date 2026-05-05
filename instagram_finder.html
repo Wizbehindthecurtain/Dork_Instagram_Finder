@@ -11,7 +11,7 @@
     h1 { font-size: 20px; font-weight: 600; margin-bottom: 20px; }
     .setup { background: #fff; border: 1px solid #e0e0e0; border-radius: 10px; padding: 20px; margin-bottom: 16px; }
     .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
-    .grid5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 16px; }
+    .grid5 { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-bottom: 16px; }
     label { font-size: 12px; color: #666; display: block; margin-bottom: 4px; }
     input[type=text], input[type=password] { width: 100%; padding: 8px 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 13px; background: #fafafa; }
     input[type=text]:focus, input[type=password]:focus { outline: none; border-color: #0066ff; background: #fff; }
@@ -101,6 +101,7 @@
     <div class="stat"><div class="stat-val manual-val" id="s-manual">0</div><div class="stat-lbl">Manual saved</div></div>
     <div class="stat"><div class="stat-val notfound-val" id="s-notfound">0</div><div class="stat-lbl">Not found</div></div>
     <div class="stat"><div class="stat-val" id="s-remaining">0</div><div class="stat-lbl">Remaining</div></div>
+    <div class="stat"><div class="stat-val found-val" id="s-links">0</div><div class="stat-lbl">Total IG links</div></div>
   </div>
 
   <div class="pb-outer"><div class="pb-inner" id="progress-bar"></div></div>
@@ -122,7 +123,7 @@
 </div>
 
 <script>
-let people = [], results = [], running = false, stopFlag = false, currentIndex = 0, selectedIndex = -1, creditsUsed = 0;
+let people = [], results = [], originalHeaders = [], running = false, stopFlag = false, currentIndex = 0, selectedIndex = -1, creditsUsed = 0;
 
 function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function escAttr(s) { return String(s||'').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
@@ -142,7 +143,7 @@ document.getElementById('csv-file').addEventListener('change', function(e) {
   const reader = new FileReader();
   reader.onload = ev => {
     people = parseCSV(ev.target.result);
-    results = people.map(p => ({ ...p, status: 'pending', instagram: '', tier: '', query: '', rawResults: [] }));
+    results = people.map(p => ({ ...p, status: 'pending', instagram: '', instagrams: [], tier: '', query: '', rawResults: [] }));
     currentIndex = 0;
     updateStats(); renderList();
     log('Loaded ' + people.length + ' people from ' + file.name);
@@ -152,7 +153,8 @@ document.getElementById('csv-file').addEventListener('change', function(e) {
 
 function parseCSV(text) {
   const lines = text.trim().split(/\r?\n/);
-  const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''));
+  const headers = smartSplit(lines[0]).map(h => h.trim().replace(/^"|"$/g, ''));
+  originalHeaders = headers.slice();
   return lines.slice(1).map(line => {
     const vals = smartSplit(line);
     const obj = {};
@@ -209,8 +211,6 @@ function buildDorks(p) {
 }
 
 async function searchSerper(query, apiKey) {
-  creditsUsed++;
-  document.getElementById('credits-used').textContent = creditsUsed + ' credits used';
   dbg('[Serper] query: ' + query);
   const resp = await fetch('https://google.serper.dev/search', {
     method: 'POST',
@@ -220,8 +220,12 @@ async function searchSerper(query, apiKey) {
   dbg('[Serper] status: ' + resp.status);
   if (!resp.ok) {
     const txt = await resp.text();
-    throw new Error('HTTP ' + resp.status + ': ' + txt);
+    const err = new Error('HTTP ' + resp.status + ': ' + txt);
+    if (resp.status === 401 || resp.status === 403) err.authFailure = true;
+    throw err;
   }
+  creditsUsed++;
+  document.getElementById('credits-used').textContent = creditsUsed + ' credits used';
   const data = await resp.json();
   const organic = data.organic || [];
   dbg('[Serper] organic results: ' + organic.length);
@@ -229,22 +233,38 @@ async function searchSerper(query, apiKey) {
   return organic;
 }
 
-function extractIG(organic) {
-  const blocked = new Set(['p','reel','explore','stories','accounts','tv','reels','about','blog','tags']);
-  dbg('[extractIG] checking ' + organic.length + ' links');
+const BLOCKED_IG_PATHS = new Set([
+  'p','reel','reels','explore','stories','accounts','tv','about','blog','tags',
+  'directory','developer','developers','legal','press','jobs','help','web',
+  'business','download','wifi','login','signup','session','direct','emails',
+  'oauth','privacy','terms','contact'
+]);
+
+function extractAllIG(organic) {
+  dbg('[extractAllIG] checking ' + organic.length + ' links');
+  const seen = new Set();
+  const out = [];
   for (const r of organic) {
     if (!r.link) continue;
-    const m = r.link.match(/instagram\.com\/([^/?#\s]+)/);
+    const m = r.link.match(/instagram\.com\/([^/?#\s]+)/i);
     const handle = m && m[1];
-    const isBlocked = handle && blocked.has(handle.toLowerCase());
-    dbg('  ' + r.link + ' => handle: ' + handle + ' blocked: ' + isBlocked);
-    if (handle && !isBlocked) {
-      dbg('[extractIG] MATCH: ' + r.link);
-      return r.link;
+    if (!handle) continue;
+    const key = handle.toLowerCase();
+    if (BLOCKED_IG_PATHS.has(key)) {
+      dbg('  ' + r.link + ' => blocked path: ' + key);
+      continue;
     }
+    if (seen.has(key)) {
+      dbg('  ' + r.link + ' => dupe handle: ' + key);
+      continue;
+    }
+    seen.add(key);
+    const profileUrl = 'https://www.instagram.com/' + handle + '/';
+    out.push({ url: profileUrl, handle: key, originalLink: r.link });
+    dbg('[extractAllIG] keep handle: ' + key);
   }
-  dbg('[extractIG] no match');
-  return null;
+  dbg('[extractAllIG] total unique handles: ' + out.length);
+  return out;
 }
 
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
@@ -260,20 +280,23 @@ async function startSearch() {
   const delay = parseInt(document.getElementById('delay-slider').value);
   const manualMode = document.getElementById('manual-mode').checked;
 
+  let authHalted = false;
+
   for (let i = currentIndex; i < results.length; i++) {
-    if (stopFlag) { currentIndex = i; break; }
+    if (stopFlag || authHalted) { currentIndex = i; break; }
     const r = results[i];
     if (['found','manual','notfound'].includes(r.status)) continue;
 
-    r.status = 'searching'; r.rawResults = [];
+    r.status = 'searching'; r.rawResults = []; r.instagrams = [];
     updateResultRow(i);
 
     const dorks = buildDorks(r);
     dbg('=== ' + titleCase((r['First Name']||'').trim()) + ' ' + titleCase((r['Last Name']||'').trim()) + ' — ' + dorks.length + ' dorks');
-    let found = false;
+
+    const seenHandles = new Set();
 
     for (const dork of dorks) {
-      if (stopFlag) break;
+      if (stopFlag || authHalted) break;
       const name = titleCase((r['First Name']||'').trim()) + ' ' + titleCase((r['Last Name']||'').trim());
       log('[' + (i+1) + '/' + results.length + '] ' + name.trim() + ' | ' + dork.label);
       r.query = dork.q; r.tier = dork.label;
@@ -285,30 +308,57 @@ async function startSearch() {
       } catch(e) {
         log('  ERROR: ' + e.message);
         dbg('  FETCH ERROR: ' + e.message);
+        if (e.authFailure) {
+          log('!! AUTH FAILED — check your Serper API key. Halting run.');
+          authHalted = true;
+          break;
+        }
       }
 
       await sleep(delay);
       r.rawResults.push({ label: dork.label, query: dork.q, organic });
       if (selectedIndex === i) showReviewPanel(i);
 
-      const link = extractIG(organic);
-      if (link) {
-        r.instagram = link; r.status = 'found'; found = true;
-        log('  FOUND: ' + link);
-        break;
+      const tierHits = extractAllIG(organic);
+
+      if (tierHits.length === 0) {
+        // Option C: stop early when a tier yields zero IG links — but T1 (email prefix)
+        // zero is uninformative (most email prefixes aren't IG handles), so don't bail on T1.
+        if (dork.label.startsWith('T1')) {
+          log('  T1 returned 0 IG links (uninformative) — continuing to name tiers');
+        } else {
+          log('  ' + dork.label + ' returned 0 IG links — stopping early for this person');
+          break;
+        }
       } else {
-        log('  No Instagram link extracted');
+        let added = 0;
+        for (const hit of tierHits) {
+          if (!seenHandles.has(hit.handle)) {
+            seenHandles.add(hit.handle);
+            r.instagrams.push(hit.url);
+            added++;
+          }
+        }
+        log('  + ' + added + ' new handle(s) (tier had ' + tierHits.length + ', total ' + r.instagrams.length + ')');
       }
     }
 
-    if (!found && !stopFlag) r.status = manualMode ? 'review' : 'notfound';
+    r.instagram = r.instagrams[0] || '';
+    if (!stopFlag && !authHalted) {
+      r.status = r.instagrams.length > 0 ? 'found' : (manualMode ? 'review' : 'notfound');
+    }
     updateResultRow(i); updateStats(); updateProgress(i+1, results.length);
+    if (authHalted) { currentIndex = i; break; }
   }
 
   running = false; stopFlag = false;
   document.getElementById('start-btn').style.display = '';
   document.getElementById('stop-btn').style.display = 'none';
-  log('Done. ' + creditsUsed + ' credits used.');
+  if (authHalted) {
+    log('Run halted due to auth failure. Fix the API key and click Run Search to resume.');
+  } else {
+    log('Done. ' + creditsUsed + ' credits used.');
+  }
 }
 
 function stopSearch() { stopFlag = true; log('Pausing...'); }
@@ -339,9 +389,17 @@ function showReviewPanel(i) {
     html += '<button class="danger" onclick="markNotFound('+i+')">Not Found</button></div>';
   }
 
-  if (r.instagram) {
-    html += '<p style="font-size:12px;margin-bottom:8px;"><span class="badge badge-found">found</span> ';
-    html += '<a href="' + escAttr(r.instagram) + '" target="_blank" style="color:#0066ff;margin-left:6px;">' + esc(r.instagram) + '</a></p>';
+  const igs = r.instagrams || (r.instagram ? [r.instagram] : []);
+  if (igs.length) {
+    const badgeClass = r.status === 'manual' ? 'badge-manual' : 'badge-found';
+    const badgeText = r.status === 'manual' ? 'manual' : 'found';
+    html += '<p style="font-size:12px;margin-bottom:6px;"><span class="badge ' + badgeClass + '">' + badgeText + '</span> ';
+    html += '<span style="margin-left:6px;color:#666;">' + igs.length + ' link' + (igs.length === 1 ? '' : 's') + ' collected</span></p>';
+    html += '<ol style="margin:0 0 8px 18px;padding:0;font-size:12px;">';
+    for (const link of igs) {
+      html += '<li style="margin-bottom:2px;"><a href="' + escAttr(link) + '" target="_blank" style="color:#0066ff;">' + esc(link) + '</a></li>';
+    }
+    html += '</ol>';
   }
   html += '</div>';
 
@@ -365,22 +423,42 @@ function showReviewPanel(i) {
   panel.innerHTML = html;
 }
 
+function addLinkToResult(i, link) {
+  const r = results[i];
+  if (!r.instagrams) r.instagrams = [];
+  const m = link.match(/instagram\.com\/([^/?#\s]+)/i);
+  const handle = m && m[1].toLowerCase();
+  if (handle) {
+    const existing = new Set(r.instagrams.map(u => {
+      const mm = u.match(/instagram\.com\/([^/?#\s]+)/i);
+      return mm ? mm[1].toLowerCase() : u.toLowerCase();
+    }));
+    if (existing.has(handle)) { log('Already collected: ' + link); return false; }
+  }
+  r.instagrams.push(link);
+  r.instagram = r.instagrams[0];
+  r.status = 'manual';
+  return true;
+}
+
 function saveManual(i) {
   const input = document.getElementById('manual-input');
   if (!input) return;
   const val = input.value.trim();
   if (!val) { log('Paste a URL first'); return; }
-  results[i].instagram = val; results[i].status = 'manual';
-  updateResultRow(i); updateStats(); showReviewPanel(i);
-  log('Saved: ' + val);
+  if (addLinkToResult(i, val)) {
+    updateResultRow(i); updateStats(); showReviewPanel(i);
+    log('Saved: ' + val);
+  }
 }
 
 function useLink(btn) {
   const i = parseInt(btn.getAttribute('data-idx'));
   const link = btn.getAttribute('data-link');
-  results[i].instagram = link; results[i].status = 'manual';
-  updateResultRow(i); updateStats(); showReviewPanel(i);
-  log('Used: ' + link);
+  if (addLinkToResult(i, link)) {
+    updateResultRow(i); updateStats(); showReviewPanel(i);
+    log('Used: ' + link);
+  }
 }
 
 function markNotFound(i) {
@@ -394,6 +472,7 @@ function updateStats() {
   document.getElementById('s-manual').textContent = results.filter(r=>r.status==='manual').length;
   document.getElementById('s-notfound').textContent = results.filter(r=>r.status==='notfound').length;
   document.getElementById('s-remaining').textContent = results.filter(r=>['pending','searching','review'].includes(r.status)).length;
+  document.getElementById('s-links').textContent = results.reduce((sum, r) => sum + ((r.instagrams||[]).length), 0);
 }
 
 function updateProgress(done, total) {
@@ -411,8 +490,12 @@ function rowHTML(r, i) {
   const badgeText = { found:'found', manual:'manual', searching:'...', notfound:'not found', review:'review', pending:'pending' };
   const s = r.status||'pending';
   const badge = '<span class="badge '+(badgeMap[s]||'badge-pending')+'">'+(badgeText[s]||s)+'</span>';
+  const linkCount = (r.instagrams || []).length;
+  const countPill = linkCount > 0
+    ? '<span style="font-size:10px;color:#0066ff;font-weight:600;margin-right:4px;">'+linkCount+'×</span>'
+    : '';
   const ig = r.instagram
-    ? '<span class="row-ig">'+esc(r.instagram)+'</span>'
+    ? '<span class="row-ig">'+countPill+esc(r.instagram)+'</span>'
     : '<span class="row-ig" style="color:#aaa">'+esc(r.query||'')+'</span>';
   return '<div class="row-card" id="row-'+i+'" onclick="selectRow('+i+')">'+badge+'<span class="row-name">'+esc(name)+'</span><span class="row-city">'+esc(city)+'</span>'+ig+'</div>';
 }
@@ -435,17 +518,25 @@ function log(msg) {
 
 function exportCSV() {
   if (!results.length) { log('No data'); return; }
-  const headers = ['First Name','Last Name','City','Email','Phone','License Code - Type','Instagram','Status','Tier','Query'];
-  const rows = results.map(r => [
-    r['First Name'],r['Last Name'],r['City'],r['Email'],r['Phone'],
-    r['License Code - Type'],r.instagram,r.status,r.tier,r.query
-  ].map(v => '"'+(v||'').toString().replace(/"/g,'""')+'"').join(','));
-  const csv = [headers.join(','),...rows].join('\n');
+  const maxLinks = results.reduce((m, r) => Math.max(m, (r.instagrams||[]).length), 0);
+  const igCols = [];
+  for (let n = 1; n <= maxLinks; n++) igCols.push('Instagram ' + n);
+  const baseHeaders = originalHeaders.length ? originalHeaders.slice() : ['First Name','Last Name','City','Email','Phone','License Code - Type'];
+  const headers = [...baseHeaders, ...igCols, 'Status', 'Tier', 'Query'];
+  const escCell = v => '"' + (v == null ? '' : String(v)).replace(/"/g, '""') + '"';
+  const rows = results.map(r => {
+    const cells = baseHeaders.map(h => r[h]);
+    const links = r.instagrams || [];
+    for (let n = 0; n < maxLinks; n++) cells.push(links[n] || '');
+    cells.push(r.status, r.tier, r.query);
+    return cells.map(escCell).join(',');
+  });
+  const csv = [headers.map(escCell).join(','), ...rows].join('\n');
   const a = document.createElement('a');
-  a.href = 'data:text/csv;charset=utf-8,'+encodeURIComponent(csv);
+  a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv);
   a.download = 'cosmetologists_instagram.csv';
   document.body.appendChild(a); a.click(); document.body.removeChild(a);
-  log('Exported ' + results.length + ' rows');
+  log('Exported ' + results.length + ' rows (' + maxLinks + ' Instagram column' + (maxLinks === 1 ? '' : 's') + ')');
 }
 </script>
 </body>
