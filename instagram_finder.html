@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Instagram Dork Finder</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f5; color: #111; font-size: 14px; }
+    .container { max-width: 1400px; margin: 0 auto; padding: 24px; }
+    h1 { font-size: 20px; font-weight: 600; margin-bottom: 20px; }
+    .setup { background: #fff; border: 1px solid #e0e0e0; border-radius: 10px; padding: 20px; margin-bottom: 16px; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+    .grid5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 16px; }
+    label { font-size: 12px; color: #666; display: block; margin-bottom: 4px; }
+    input[type=text], input[type=password] { width: 100%; padding: 8px 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 13px; background: #fafafa; }
+    input[type=text]:focus, input[type=password]:focus { outline: none; border-color: #0066ff; background: #fff; }
+    input[type=file] { font-size: 13px; }
+    input[type=range] { width: 100px; }
+    input[type=checkbox] { margin-right: 4px; }
+    .btn-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    button { padding: 7px 14px; border: 1px solid #ccc; border-radius: 6px; background: #fff; font-size: 13px; cursor: pointer; }
+    button:hover { background: #f0f0f0; }
+    button.primary { background: #0066ff; color: #fff; border-color: #0066ff; }
+    button.primary:hover { background: #0052cc; }
+    button.danger { background: #ff3b30; color: #fff; border-color: #ff3b30; }
+    .stat { background: #fff; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; text-align: center; }
+    .stat-val { font-size: 22px; font-weight: 600; }
+    .stat-lbl { font-size: 11px; color: #888; margin-top: 2px; }
+    .found-val { color: #28a745; }
+    .manual-val { color: #0066ff; }
+    .notfound-val { color: #dc3545; }
+    .pb-outer { background: #e0e0e0; border-radius: 4px; height: 6px; overflow: hidden; margin-bottom: 10px; }
+    .pb-inner { background: #0066ff; height: 100%; border-radius: 4px; transition: width 0.3s; width: 0%; }
+    .log-box { background: #1a1a1a; color: #00ff88; border-radius: 6px; padding: 10px 14px; font-family: monospace; font-size: 11px; max-height: 100px; overflow-y: auto; margin-bottom: 16px; }
+    .main-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .panel-label { font-size: 11px; font-weight: 600; color: #888; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; }
+    .list-wrap { max-height: 600px; overflow-y: auto; border: 1px solid #e0e0e0; border-radius: 8px; background: #fff; }
+    .review-wrap { max-height: 600px; overflow-y: auto; border: 1px solid #e0e0e0; border-radius: 8px; background: #fff; padding: 14px; }
+    .row-card { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid #f0f0f0; cursor: pointer; font-size: 12px; }
+    .row-card:hover { background: #f8f8f8; }
+    .row-card.active { background: #e8f0ff; border-left: 3px solid #0066ff; }
+    .row-name { font-weight: 500; min-width: 140px; }
+    .row-city { color: #888; min-width: 90px; font-size: 11px; }
+    .row-ig { color: #0066ff; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+    .badge { font-size: 10px; padding: 2px 7px; border-radius: 10px; font-weight: 500; white-space: nowrap; }
+    .badge-found    { background: #d4edda; color: #155724; }
+    .badge-manual   { background: #cce5ff; color: #004085; }
+    .badge-search   { background: #fff3cd; color: #856404; }
+    .badge-notfound { background: #f8d7da; color: #721c24; }
+    .badge-review   { background: #cce5ff; color: #004085; }
+    .badge-pending  { background: #e2e3e5; color: #383d41; }
+    .result-block { margin-bottom: 14px; }
+    .query-pill { font-size: 10px; background: #f0f0f0; border-radius: 4px; padding: 2px 8px; font-family: monospace; display: inline-block; margin-bottom: 6px; word-break: break-all; }
+    .result-item { border-bottom: 1px solid #f0f0f0; padding: 8px 0; }
+    .result-item:last-child { border-bottom: none; }
+    .result-title { font-size: 13px; font-weight: 500; color: #0066ff; margin-bottom: 2px; }
+    .result-url { font-size: 11px; color: #28a745; margin-bottom: 3px; font-family: monospace; word-break: break-all; }
+    .result-snippet { font-size: 12px; color: #555; line-height: 1.5; }
+    .use-btn { margin-top: 5px; font-size: 11px; padding: 3px 10px; background: #28a745; color: #fff; border: none; border-radius: 4px; cursor: pointer; }
+    .use-btn:hover { background: #218838; }
+    .no-results { color: #dc3545; font-size: 12px; margin: 4px 0 0; }
+    .manual-row { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+    .manual-row input { flex: 1; min-width: 200px; }
+    .credits { font-size: 12px; color: #888; margin-left: auto; }
+    .debug-box { background: #fff8dc; border: 1px solid #f0c040; border-radius: 6px; padding: 10px 14px; font-family: monospace; font-size: 11px; max-height: 120px; overflow-y: auto; margin-bottom: 12px; color: #333; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>Instagram Dork Finder</h1>
+
+  <div class="setup">
+    <div class="grid2">
+      <div>
+        <label>Serper.dev API key</label>
+        <input type="password" id="api-key" placeholder="Paste your Serper API key..." />
+      </div>
+      <div>
+        <label>CSV file</label>
+        <input type="file" id="csv-file" accept=".csv" />
+      </div>
+    </div>
+    <div class="btn-row">
+      <button class="primary" id="start-btn" onclick="startSearch()">Run Search</button>
+      <button id="stop-btn" onclick="stopSearch()" style="display:none;">Pause</button>
+      <button onclick="exportCSV()">Export CSV</button>
+      <label style="display:flex;align-items:center;font-size:13px;color:#333;margin-left:8px;">
+        <input type="checkbox" id="manual-mode" checked /> Manual review mode
+      </label>
+      <span style="font-size:13px;color:#666;margin-left:8px;">Delay:</span>
+      <input type="range" min="500" max="5000" step="500" value="1500" id="delay-slider" oninput="document.getElementById('dout').textContent=this.value+'ms'" />
+      <span id="dout" style="font-size:13px;font-weight:500;">1500ms</span>
+      <span class="credits" id="credits-used">0 credits used</span>
+    </div>
+  </div>
+
+  <div class="grid5">
+    <div class="stat"><div class="stat-val" id="s-total">0</div><div class="stat-lbl">Loaded</div></div>
+    <div class="stat"><div class="stat-val found-val" id="s-found">0</div><div class="stat-lbl">Auto found</div></div>
+    <div class="stat"><div class="stat-val manual-val" id="s-manual">0</div><div class="stat-lbl">Manual saved</div></div>
+    <div class="stat"><div class="stat-val notfound-val" id="s-notfound">0</div><div class="stat-lbl">Not found</div></div>
+    <div class="stat"><div class="stat-val" id="s-remaining">0</div><div class="stat-lbl">Remaining</div></div>
+  </div>
+
+  <div class="pb-outer"><div class="pb-inner" id="progress-bar"></div></div>
+  <div class="log-box" id="log-box">Ready. Load CSV and paste API key.</div>
+  <div class="debug-box" id="debug-box">Debug log (open F12 Console for full detail)</div>
+
+  <div class="main-grid">
+    <div>
+      <div class="panel-label">People</div>
+      <div class="list-wrap" id="results-list"></div>
+    </div>
+    <div>
+      <div class="panel-label">Raw search results</div>
+      <div class="review-wrap" id="review-panel">
+        <p style="color:#888;font-size:13px;">Click any person to inspect their search results.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let people = [], results = [], running = false, stopFlag = false, currentIndex = 0, selectedIndex = -1, creditsUsed = 0;
+
+function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function escAttr(s) { return String(s||'').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+function titleCase(s) { return String(s||'').toLowerCase().replace(/\b\w/g, c => c.toUpperCase()); }
+
+function dbg(msg) {
+  console.log(msg);
+  const box = document.getElementById('debug-box');
+  const line = document.createElement('div');
+  line.textContent = msg;
+  box.appendChild(line);
+  box.scrollTop = box.scrollHeight;
+}
+
+document.getElementById('csv-file').addEventListener('change', function(e) {
+  const file = e.target.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    people = parseCSV(ev.target.result);
+    results = people.map(p => ({ ...p, status: 'pending', instagram: '', tier: '', query: '', rawResults: [] }));
+    currentIndex = 0;
+    updateStats(); renderList();
+    log('Loaded ' + people.length + ' people from ' + file.name);
+  };
+  reader.readAsText(file);
+});
+
+function parseCSV(text) {
+  const lines = text.trim().split(/\r?\n/);
+  const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''));
+  return lines.slice(1).map(line => {
+    const vals = smartSplit(line);
+    const obj = {};
+    headers.forEach((h, i) => obj[h] = (vals[i]||'').trim().replace(/^"|"$/g,''));
+    return obj;
+  }).filter(p => (p['First Name']||'').trim() || (p['Last Name']||'').trim());
+}
+
+function smartSplit(line) {
+  const out = []; let cur = '', inQ = false;
+  for (const ch of line) {
+    if (ch === '"') { inQ = !inQ; }
+    else if (ch === ',' && !inQ) { out.push(cur); cur = ''; }
+    else { cur += ch; }
+  }
+  out.push(cur); return out;
+}
+
+function emailPrefix(email) {
+  return (email||'').split('@')[0].toLowerCase().replace(/[^a-z0-9_.]/g,'');
+}
+
+function isGenericPrefix(prefix, first, last) {
+  if (!prefix || prefix.length < 4) return true;
+  if (/^\d+$/.test(prefix)) return true;
+  const f = (first||'').toLowerCase().replace(/\s/g,'');
+  const l = (last||'').toLowerCase().replace(/\s/g,'');
+  return prefix === f || prefix === l || prefix === f+l || prefix === l+f;
+}
+
+function licenseKeyword(type) {
+  const t = (type||'').toLowerCase();
+  if (t.includes('facial')) return 'esthetician';
+  if (t.includes('nail')) return 'nail tech';
+  return 'cosmetologist';
+}
+
+function buildDorks(p) {
+  const first = titleCase((p['First Name']||'').trim());
+  const last  = titleCase((p['Last Name']||'').trim());
+  const city  = titleCase((p['City']||'').trim());
+  const prefix = emailPrefix(p['Email']||'');
+  const kw = licenseKeyword(p['License Code - Type']);
+  const tiers = [];
+  if (prefix && !isGenericPrefix(prefix, first, last))
+    tiers.push({ label: 'T1: email prefix', q: 'site:instagram.com "' + prefix + '"' });
+  if (first && last) {
+    tiers.push({ label: 'T2: full name', q: 'site:instagram.com "' + first + ' ' + last + '"' });
+    if (city) tiers.push({ label: 'T3: name+city', q: 'site:instagram.com "' + first + ' ' + last + '" "' + city + '"' });
+    tiers.push({ label: 'T4: name+keyword', q: 'site:instagram.com "' + first + ' ' + last + '" "' + kw + '"' });
+    tiers.push({ label: 'T5: name+FL', q: 'site:instagram.com "' + first + ' ' + last + '" Florida' });
+  }
+  return [...new Map(tiers.map(t => [t.q, t])).values()];
+}
+
+async function searchSerper(query, apiKey) {
+  creditsUsed++;
+  document.getElementById('credits-used').textContent = creditsUsed + ' credits used';
+  dbg('[Serper] query: ' + query);
+  const resp = await fetch('https://google.serper.dev/search', {
+    method: 'POST',
+    headers: { 'X-API-KEY': apiKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ q: query, num: 10 })
+  });
+  dbg('[Serper] status: ' + resp.status);
+  if (!resp.ok) {
+    const txt = await resp.text();
+    throw new Error('HTTP ' + resp.status + ': ' + txt);
+  }
+  const data = await resp.json();
+  const organic = data.organic || [];
+  dbg('[Serper] organic results: ' + organic.length);
+  organic.forEach((r, i) => dbg('  [' + (i+1) + '] ' + r.link));
+  return organic;
+}
+
+function extractIG(organic) {
+  const blocked = new Set(['p','reel','explore','stories','accounts','tv','reels','about','blog','tags']);
+  dbg('[extractIG] checking ' + organic.length + ' links');
+  for (const r of organic) {
+    if (!r.link) continue;
+    const m = r.link.match(/instagram\.com\/([^/?#\s]+)/);
+    const handle = m && m[1];
+    const isBlocked = handle && blocked.has(handle.toLowerCase());
+    dbg('  ' + r.link + ' => handle: ' + handle + ' blocked: ' + isBlocked);
+    if (handle && !isBlocked) {
+      dbg('[extractIG] MATCH: ' + r.link);
+      return r.link;
+    }
+  }
+  dbg('[extractIG] no match');
+  return null;
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+async function startSearch() {
+  const apiKey = document.getElementById('api-key').value.trim();
+  if (!apiKey) { log('Paste API key first'); return; }
+  if (!people.length) { log('Load CSV first'); return; }
+  if (running) return;
+  running = true; stopFlag = false;
+  document.getElementById('start-btn').style.display = 'none';
+  document.getElementById('stop-btn').style.display = '';
+  const delay = parseInt(document.getElementById('delay-slider').value);
+  const manualMode = document.getElementById('manual-mode').checked;
+
+  for (let i = currentIndex; i < results.length; i++) {
+    if (stopFlag) { currentIndex = i; break; }
+    const r = results[i];
+    if (['found','manual','notfound'].includes(r.status)) continue;
+
+    r.status = 'searching'; r.rawResults = [];
+    updateResultRow(i);
+
+    const dorks = buildDorks(r);
+    dbg('=== ' + titleCase((r['First Name']||'').trim()) + ' ' + titleCase((r['Last Name']||'').trim()) + ' — ' + dorks.length + ' dorks');
+    let found = false;
+
+    for (const dork of dorks) {
+      if (stopFlag) break;
+      const name = titleCase((r['First Name']||'').trim()) + ' ' + titleCase((r['Last Name']||'').trim());
+      log('[' + (i+1) + '/' + results.length + '] ' + name.trim() + ' | ' + dork.label);
+      r.query = dork.q; r.tier = dork.label;
+
+      let organic = [];
+      try {
+        organic = await searchSerper(dork.q, apiKey);
+        log('  ' + organic.length + ' results');
+      } catch(e) {
+        log('  ERROR: ' + e.message);
+        dbg('  FETCH ERROR: ' + e.message);
+      }
+
+      await sleep(delay);
+      r.rawResults.push({ label: dork.label, query: dork.q, organic });
+      if (selectedIndex === i) showReviewPanel(i);
+
+      const link = extractIG(organic);
+      if (link) {
+        r.instagram = link; r.status = 'found'; found = true;
+        log('  FOUND: ' + link);
+        break;
+      } else {
+        log('  No Instagram link extracted');
+      }
+    }
+
+    if (!found && !stopFlag) r.status = manualMode ? 'review' : 'notfound';
+    updateResultRow(i); updateStats(); updateProgress(i+1, results.length);
+  }
+
+  running = false; stopFlag = false;
+  document.getElementById('start-btn').style.display = '';
+  document.getElementById('stop-btn').style.display = 'none';
+  log('Done. ' + creditsUsed + ' credits used.');
+}
+
+function stopSearch() { stopFlag = true; log('Pausing...'); }
+
+function selectRow(i) {
+  if (selectedIndex >= 0) { const p = document.getElementById('row-'+selectedIndex); if(p) p.classList.remove('active'); }
+  selectedIndex = i;
+  const el = document.getElementById('row-'+i); if(el) el.classList.add('active');
+  showReviewPanel(i);
+}
+
+function showReviewPanel(i) {
+  const r = results[i];
+  const panel = document.getElementById('review-panel');
+  const name = titleCase((r['First Name']||'').trim()) + ' ' + titleCase((r['Last Name']||'').trim());
+
+  if (!r.rawResults || !r.rawResults.length) {
+    panel.innerHTML = '<p style="color:#888;font-size:13px;">No searches yet for <strong>' + esc(name.trim()) + '</strong>.</p>';
+    return;
+  }
+
+  let html = '<div style="margin-bottom:12px;">';
+  html += '<p style="font-size:14px;font-weight:600;margin-bottom:6px;">' + esc(name.trim()) + ' &mdash; ' + esc(r['City']||'') + '</p>';
+
+  if (!['found','manual'].includes(r.status)) {
+    html += '<div class="manual-row"><input type="text" id="manual-input" placeholder="Paste Instagram URL manually..." />';
+    html += '<button class="primary" onclick="saveManual('+i+')">Save</button>';
+    html += '<button class="danger" onclick="markNotFound('+i+')">Not Found</button></div>';
+  }
+
+  if (r.instagram) {
+    html += '<p style="font-size:12px;margin-bottom:8px;"><span class="badge badge-found">found</span> ';
+    html += '<a href="' + escAttr(r.instagram) + '" target="_blank" style="color:#0066ff;margin-left:6px;">' + esc(r.instagram) + '</a></p>';
+  }
+  html += '</div>';
+
+  for (const block of r.rawResults) {
+    html += '<div class="result-block"><span class="query-pill">' + esc(block.query) + '</span>';
+    if (!block.organic || !block.organic.length) {
+      html += '<p class="no-results">Google returned zero results for this query</p>';
+    } else {
+      for (const res of block.organic.slice(0, 8)) {
+        const isIG = (res.link||'').includes('instagram.com');
+        html += '<div class="result-item">';
+        html += '<div class="result-title">' + esc(res.title||'') + '</div>';
+        html += '<div class="result-url">' + esc(res.link||'') + '</div>';
+        html += '<div class="result-snippet">' + esc(res.snippet||'') + '</div>';
+        if (isIG) html += '<button class="use-btn" data-idx="'+i+'" data-link="'+escAttr(res.link)+'" onclick="useLink(this)">Use this link</button>';
+        html += '</div>';
+      }
+    }
+    html += '</div>';
+  }
+  panel.innerHTML = html;
+}
+
+function saveManual(i) {
+  const input = document.getElementById('manual-input');
+  if (!input) return;
+  const val = input.value.trim();
+  if (!val) { log('Paste a URL first'); return; }
+  results[i].instagram = val; results[i].status = 'manual';
+  updateResultRow(i); updateStats(); showReviewPanel(i);
+  log('Saved: ' + val);
+}
+
+function useLink(btn) {
+  const i = parseInt(btn.getAttribute('data-idx'));
+  const link = btn.getAttribute('data-link');
+  results[i].instagram = link; results[i].status = 'manual';
+  updateResultRow(i); updateStats(); showReviewPanel(i);
+  log('Used: ' + link);
+}
+
+function markNotFound(i) {
+  results[i].status = 'notfound';
+  updateResultRow(i); updateStats(); showReviewPanel(i);
+}
+
+function updateStats() {
+  document.getElementById('s-total').textContent = results.length;
+  document.getElementById('s-found').textContent = results.filter(r=>r.status==='found').length;
+  document.getElementById('s-manual').textContent = results.filter(r=>r.status==='manual').length;
+  document.getElementById('s-notfound').textContent = results.filter(r=>r.status==='notfound').length;
+  document.getElementById('s-remaining').textContent = results.filter(r=>['pending','searching','review'].includes(r.status)).length;
+}
+
+function updateProgress(done, total) {
+  document.getElementById('progress-bar').style.width = Math.round(done/total*100)+'%';
+}
+
+function renderList() {
+  document.getElementById('results-list').innerHTML = results.map((r,i)=>rowHTML(r,i)).join('');
+}
+
+function rowHTML(r, i) {
+  const name = (titleCase((r['First Name']||'').trim())+' '+titleCase((r['Last Name']||'').trim())).trim();
+  const city = r['City']||'';
+  const badgeMap = { found:'badge-found', manual:'badge-manual', searching:'badge-search', notfound:'badge-notfound', review:'badge-review', pending:'badge-pending' };
+  const badgeText = { found:'found', manual:'manual', searching:'...', notfound:'not found', review:'review', pending:'pending' };
+  const s = r.status||'pending';
+  const badge = '<span class="badge '+(badgeMap[s]||'badge-pending')+'">'+(badgeText[s]||s)+'</span>';
+  const ig = r.instagram
+    ? '<span class="row-ig">'+esc(r.instagram)+'</span>'
+    : '<span class="row-ig" style="color:#aaa">'+esc(r.query||'')+'</span>';
+  return '<div class="row-card" id="row-'+i+'" onclick="selectRow('+i+')">'+badge+'<span class="row-name">'+esc(name)+'</span><span class="row-city">'+esc(city)+'</span>'+ig+'</div>';
+}
+
+function updateResultRow(i) {
+  const el = document.getElementById('row-'+i);
+  if (!el) return;
+  const wasActive = el.classList.contains('active');
+  el.outerHTML = rowHTML(results[i], i);
+  if (wasActive) { const n = document.getElementById('row-'+i); if(n) n.classList.add('active'); }
+}
+
+function log(msg) {
+  const box = document.getElementById('log-box');
+  const line = document.createElement('div');
+  line.textContent = msg;
+  box.appendChild(line);
+  box.scrollTop = box.scrollHeight;
+}
+
+function exportCSV() {
+  if (!results.length) { log('No data'); return; }
+  const headers = ['First Name','Last Name','City','Email','Phone','License Code - Type','Instagram','Status','Tier','Query'];
+  const rows = results.map(r => [
+    r['First Name'],r['Last Name'],r['City'],r['Email'],r['Phone'],
+    r['License Code - Type'],r.instagram,r.status,r.tier,r.query
+  ].map(v => '"'+(v||'').toString().replace(/"/g,'""')+'"').join(','));
+  const csv = [headers.join(','),...rows].join('\n');
+  const a = document.createElement('a');
+  a.href = 'data:text/csv;charset=utf-8,'+encodeURIComponent(csv);
+  a.download = 'cosmetologists_instagram.csv';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  log('Exported ' + results.length + ' rows');
+}
+</script>
+</body>
+</html>

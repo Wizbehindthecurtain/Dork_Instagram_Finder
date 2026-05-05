@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Serper Raw Tester</title>
+  <style>
+    body { font-family: monospace; background: #1a1a1a; color: #00ff88; padding: 24px; }
+    input, button { font-family: monospace; font-size: 13px; padding: 8px 12px; margin: 4px; }
+    input { background: #111; color: #fff; border: 1px solid #333; border-radius: 4px; width: 400px; }
+    button { background: #0066ff; color: #fff; border: none; border-radius: 4px; cursor: pointer; }
+    #output { background: #111; border: 1px solid #333; border-radius: 6px; padding: 16px; margin-top: 16px; white-space: pre-wrap; word-break: break-all; max-height: 80vh; overflow-y: auto; color: #fff; font-size: 12px; }
+    .label { color: #888; font-size: 12px; display: block; margin-top: 10px; margin-bottom: 2px; }
+  </style>
+</head>
+<body>
+
+<h2 style="color:#fff;">Serper Raw API Tester</h2>
+
+<span class="label">API Key</span>
+<input type="password" id="key" placeholder="Paste Serper API key..." />
+
+<span class="label">Query</span>
+<input type="text" id="query" value='site:instagram.com "Mary Puro"' style="width:600px;" />
+
+<br/>
+<button onclick="runTest()">Run Query</button>
+<button onclick="document.getElementById('query').value='site:instagram.com &quot;pureskinbymaria&quot;'; runTest()">Test: pureskinbymaria</button>
+<button onclick="document.getElementById('query').value='site:instagram.com &quot;Mary Puro&quot; Florida'; runTest()">Test: Mary Puro Florida</button>
+
+<div id="output">Output will appear here...</div>
+
+<script>
+async function runTest() {
+  const key = document.getElementById('key').value.trim();
+  const query = document.getElementById('query').value.trim();
+  const out = document.getElementById('output');
+
+  if (!key) { out.textContent = 'ERROR: paste your API key'; return; }
+
+  out.textContent = 'Sending request...\nQuery: ' + query + '\n\n';
+
+  try {
+    const resp = await fetch('https://google.serper.dev/search', {
+      method: 'POST',
+      headers: {
+        'X-API-KEY': key,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ q: query, num: 10 })
+    });
+
+    out.textContent += 'HTTP Status: ' + resp.status + ' ' + resp.statusText + '\n\n';
+
+    const text = await resp.text();
+
+    // Try to parse and pretty print
+    try {
+      const json = JSON.parse(text);
+      out.textContent += '=== FULL RAW RESPONSE ===\n' + JSON.stringify(json, null, 2);
+
+      // Also show just the links extracted
+      out.textContent += '\n\n=== LINKS FOUND ===\n';
+      if (json.organic && json.organic.length) {
+        json.organic.forEach((r, i) => {
+          out.textContent += (i+1) + '. ' + r.link + '\n';
+        });
+      } else {
+        out.textContent += 'No organic results in response\n';
+        out.textContent += 'Keys in response: ' + Object.keys(json).join(', ') + '\n';
+      }
+
+    } catch(e) {
+      out.textContent += 'Could not parse JSON. Raw text:\n' + text;
+    }
+
+  } catch(e) {
+    out.textContent += 'FETCH FAILED: ' + e.message + '\n\n';
+    out.textContent += 'This means CORS is blocking the request.\n';
+    out.textContent += 'Full error: ' + e.toString();
+  }
+}
+</script>
+</body>
+</html>
